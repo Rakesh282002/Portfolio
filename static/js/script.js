@@ -203,3 +203,21 @@ console.log('%c👋 Hello, Recruiter!', 'font-size: 24px; font-weight: bold; col
 console.log('%c✨ Looking for a talented engineer? You found one!', 'font-size: 14px; color: #0ea5e9;');
 console.log('%c📧 Reach out: rakeshnakka9999@gmail.com', 'font-size: 12px; color: #22c55e;');
 console.log('%c🔗 LinkedIn: linkedin.com/in/rakesh-nakka', 'font-size: 12px; color: #94a3b8;');
+
+// Explicit smooth scrolling for internal links inside the Streamlit iframe.
+document.querySelectorAll('a[href^="#"]').forEach(link => {
+    link.addEventListener('click', event => {
+        const targetId = link.getAttribute('href');
+        if (!targetId || targetId === '#') return;
+
+        const target = document.querySelector(targetId);
+        if (!target) return;
+
+        event.preventDefault();
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+        if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', targetId);
+        }
+    });
+});
