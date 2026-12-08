@@ -1,4 +1,5 @@
 import base64
+import ast
 from pathlib import Path
 
 import streamlit as st
@@ -9,17 +10,23 @@ BASE_DIR = Path(__file__).resolve().parent
 
 
 def load_portfolio_data():
-    namespace = {}
     source = (BASE_DIR / "app.py").read_text(encoding="utf-8")
-    tree_compile = compile(source, str(BASE_DIR / "app.py"), "exec")
-    safe_globals = {"__name__": "streamlit_portfolio", "__builtins__": __builtins__}
 
-    # app.py is copied data plus Flask route code. Remove Flask-only execution before loading data.
-    lines = source.splitlines()
-    if "@app.route('/')" in source:
-        lines = lines[:source.splitlines().index("@app.route('/')")]
-    namespace = safe_globals.copy()
-    exec("\n".join(lines), namespace)
+    # Evaluate only the data assignments we need, without importing Flask.
+    parsed = ast.parse(source, filename=str(BASE_DIR / "app.py"))
+    namespace = {"__builtins__": __builtins__}
+
+    for node in parsed.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in {"professional_roles", "portfolio_data"}:
+                    code = compile(ast.Module(body=[node], type_ignores=[]), str(BASE_DIR / "app.py"), "exec")
+                    exec(code, namespace)
+                    break
+
+    if "portfolio_data" not in namespace:
+        raise ValueError("portfolio_data not found in app.py")
+
     return namespace["portfolio_data"]
 
 
