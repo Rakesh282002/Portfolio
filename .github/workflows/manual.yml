@@ -27,7 +27,7 @@ jobs:
                   page = await browser.new_page()
                   print('Loading Streamlit app...')
                   try:
-                      await page.goto('https://rag-doc-assistant-rakesh.streamlit.app/', timeout=120000)
+                      await page.goto('https://rakesh-portfolio.streamlit.app/', timeout=120000)
                       # Wait for app to fully load (WebSocket established)
                       await page.wait_for_timeout(15000)
 
