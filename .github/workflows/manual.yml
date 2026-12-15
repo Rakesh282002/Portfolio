@@ -2,51 +2,103 @@ name: Keep Streamlit Alive
 
 on:
   schedule:
-    # Run every 6 hours — Streamlit Cloud sleeps after 12 hours of no traffic
     - cron: "0 */3 * * *"
-  workflow_dispatch: # Allow manual trigger
+  workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+
     steps:
       - name: Install Playwright
         run: |
           pip install playwright
           playwright install chromium
 
-      - name: Visit Streamlit app with headless browser
+      - name: Visit and record Streamlit app
         run: |
-          python -c "
+          python <<'PY'
           import asyncio
+          import os
           from playwright.async_api import async_playwright
 
           async def visit():
-              async with async_playwright() as p:
-                  browser = await p.chromium.launch()
-                  page = await browser.new_page()
-                  print('Loading Streamlit app...')
+              os.makedirs("artifacts/video", exist_ok=True)
+
+              async with async_playwright() as playwright:
+                  browser = await playwright.chromium.launch()
+
+                  context = await browser.new_context(
+                      record_video_dir="artifacts/video",
+                      viewport={"width": 1280, "height": 720}
+                  )
+
+                  page = await context.new_page()
+
+                  print("Loading Streamlit app...")
+
                   try:
-                      await page.goto('https://rakesh-portfolio.streamlit.app/', timeout=120000)
-                      # Wait for app to fully load (WebSocket established)
+                      await page.goto(
+                          "https://rakesh-portfolio.streamlit.app/",
+                          wait_until="domcontentloaded",
+                          timeout=120000
+                      )
+
                       await page.wait_for_timeout(15000)
 
-                      # Check if app is sleeping and click wake-up button if present
-                      wake_btn = page.locator('button:has-text(\"Yes, get this app back up\")')
-                      if await wake_btn.count() > 0:
-                          print('App is sleeping — clicking wake-up button...')
-                          await wake_btn.click()
-                          # Wait for app to boot
-                          await page.wait_for_timeout(60000)
-                          print('App woken up successfully!')
-                      else:
-                          print('App is awake — visit registered.')
+                      wake_button = page.locator(
+                          'button:has-text("Yes, get this app back up")'
+                      )
 
-                      print(f'Page title: {await page.title()}')
-                  except Exception as e:
-                      print(f'Error: {e}')
+                      if await wake_button.count() > 0:
+                          print("App is sleeping - clicking wake-up button...")
+                          await wake_button.click()
+                          await page.wait_for_timeout(60000)
+                          print("Wake-up wait completed.")
+                      else:
+                          print("App is awake - visit registered.")
+
+                      await page.wait_for_timeout(5000)
+
+                      print(f"Page title: {await page.title()}")
+                      print(f"Page URL: {page.url}")
+
+                      await page.screenshot(
+                          path="artifacts/streamlit-app.png",
+                          full_page=True
+                      )
+
+                  except Exception as error:
+                      print(f"Error: {error}")
+
+                      await page.screenshot(
+                          path="artifacts/streamlit-error.png",
+                          full_page=True
+                      )
+
                   finally:
+                      await context.close()
                       await browser.close()
 
           asyncio.run(visit())
-          "
+          PY
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamlit-screenshots
+          path: |
+            artifacts/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload screen recording
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamlit-recording
+          path: artifacts/video/
+          if-no-files-found: ignore
+          retention-days: 1
